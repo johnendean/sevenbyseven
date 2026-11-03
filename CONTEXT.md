@@ -15,8 +15,12 @@ A Copy I no longer own but have played, kept so that the Gigs it was played at s
 _Avoid_: Deleted, Archived, Sold, Removed
 
 **Release**:
-A specific pressing as catalogued externally — a particular label, catalogue number, country, year and physical description. "Columbia CS 8163, US, 1959, stereo" is a Release. Many Copies may share one Release.
+A specific pressing as catalogued externally, or as I describe it when no catalogue lists it — a particular label, catalogue number, country, year and physical description. "Columbia CS 8163, US, 1959, stereo" is a Release. Many Copies may share one Release.
 _Avoid_: Pressing, Edition, Version, Variant
+
+**Unlisted Release**:
+A Release that no external catalogue lists — a white label, test pressing or private press — so I describe it myself. It needs at least an artist, a title and one Track; anything else I leave out reads the way the catalogue would show an unknown. It has no Master, and unlike a catalogued Release it is mine to correct.
+_Avoid_: Custom Release, Manual Release, Local Release, Hand-made Release, Private Release
 
 **Master**:
 The abstract album that spans every Release of it. *Kind of Blue* is one Master regardless of how many times it has been pressed.
@@ -49,7 +53,7 @@ One of the Releases put forward as the possible answer to a Scan, shown to me al
 _Avoid_: Result, Suggestion, Hit, Guess
 
 **Confirmation**:
-Choosing one Match Candidate, which ends the Scan and creates a Copy. Identification is never accepted without it.
+Choosing one Match Candidate, or describing an Unlisted Release when none is right; either ends the Scan and creates a Copy. Identification is never accepted without it.
 _Avoid_: Accept, Approve, Select
 
 **Catalogue Number**:
@@ -59,7 +63,7 @@ _Avoid_: Cat No, Reference, SKU
 ### Enrichment
 
 **Catalogue**:
-The locally held copy of externally sourced facts — Releases and their Tracks. It mirrors an external source and may be re-fetched; nothing I have written by hand lives here except BPM.
+The locally held Releases and their Tracks. Most mirror an external source and may be re-fetched, and nothing I have written by hand lives in those except BPM. Unlisted Releases live here too, but they are mine and are never re-fetched.
 _Avoid_: Cache, Metadata, Reference Data
 
 **BPM**:
