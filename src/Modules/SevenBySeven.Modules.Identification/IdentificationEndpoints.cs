@@ -17,6 +17,11 @@ internal static class IdentificationEndpoints
             .WithTags("Identification")
             .Accepts<byte[]>(JpegBody.ContentType)
             .WithSummary("Match Candidates for a photographed sleeve or centre label, sent as the raw JPEG body.");
+
+        endpoints.MapPost("/identifications/searches", SearchAgainAsync)
+            .WithTags("Identification")
+            .Validates<SearchAgainRequest>()
+            .WithSummary("Match Candidates for details I corrected or filled in, or for the one Discogs release I named.");
     }
 
     private static async Task<Results<Ok<IdentificationResult>, StatusCodeHttpResult>> IdentifyAsync(
@@ -34,4 +39,11 @@ internal static class IdentificationEndpoints
 
         return TypedResults.Ok(await identifier.IdentifyAsync(photograph!, JpegBody.ContentType, format, cancellationToken));
     }
+
+    private static async Task<Ok<IdentificationResult>> SearchAgainAsync(
+        SearchAgainRequest request,
+        ISleeveIdentifier identifier,
+        CancellationToken cancellationToken,
+        Format format = Format.Vinyl) =>
+        TypedResults.Ok(await identifier.SearchAgainAsync(request, format, cancellationToken));
 }

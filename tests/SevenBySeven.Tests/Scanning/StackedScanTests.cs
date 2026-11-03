@@ -127,4 +127,52 @@ public class StackedScanTests
         Assert.Throws<ArgumentNullException>(() => new StackedScan(null!, 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => new StackedScan(AnyScan(), 0));
     }
+
+    [Fact]
+    public void Searching_again_takes_the_place_of_a_failed_read()
+    {
+        var scan = Captured();
+        scan.Failed("Overloaded.");
+
+        scan.SearchedAgain(WithCandidates());
+
+        Assert.Equal(StackedScanStatus.Matched, scan.Status);
+        Assert.Null(scan.Failure);
+    }
+
+    [Fact]
+    public void A_scan_still_being_identified_cannot_be_searched_again()
+    {
+        var scan = Captured();
+
+        scan.SearchedAgain(WithCandidates());
+
+        Assert.False(scan.CanSearchAgain);
+        Assert.Equal(StackedScanStatus.Identifying, scan.Status);
+    }
+
+    [Fact]
+    public void A_scan_being_confirmed_cannot_be_searched_again()
+    {
+        var scan = Captured();
+        scan.Identified(WithCandidates());
+        scan.TryBeginConfirmation(1);
+
+        scan.SearchedAgain(IdentificationResult.Nothing());
+
+        Assert.False(scan.CanSearchAgain);
+        Assert.Equal(StackedScanStatus.Matched, scan.Status);
+    }
+
+    [Fact]
+    public void A_scan_that_is_over_cannot_be_searched_again()
+    {
+        var scan = Captured();
+        scan.Identified(IdentificationResult.Nothing());
+        scan.Abandon();
+
+        scan.SearchedAgain(WithCandidates());
+
+        Assert.Equal(StackedScanStatus.Abandoned, scan.Status);
+    }
 }

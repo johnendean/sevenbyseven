@@ -14,6 +14,9 @@ public enum IdentificationRoute
 
     /// <summary>Artist and title. Broadest, and the most likely to need a human eye.</summary>
     ArtistAndTitle = 3,
+
+    /// <summary>A Discogs release I named by its link or number. As exact as a barcode.</summary>
+    DiscogsRelease = 4,
 }
 
 /// <summary>

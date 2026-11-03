@@ -76,6 +76,33 @@ internal sealed class DiscogsCatalogue(
         int discogsReleaseId,
         CancellationToken cancellationToken = default)
     {
+        var (detail, _) = await FetchDetailAsync(discogsReleaseId, cancellationToken);
+
+        return detail is null ? null : DiscogsReleaseMapper.ToRelease(detail);
+    }
+
+    public async Task<DiscogsSearch> LookUpAsync(
+        int discogsReleaseId,
+        CancellationToken cancellationToken = default)
+    {
+        var (detail, failed) = await FetchDetailAsync(discogsReleaseId, cancellationToken);
+
+        if (failed)
+        {
+            return DiscogsSearch.Failure;
+        }
+
+        return DiscogsSearch.Found(detail is null ? [] : [DiscogsReleaseMapper.ToCandidate(detail)]);
+    }
+
+    /// <summary>
+    /// One release in full. No detail and not failed means Discogs answered that it has no
+    /// such release; failed means it was not really asked.
+    /// </summary>
+    private async Task<(DiscogsReleaseDetail? Detail, bool Failed)> FetchDetailAsync(
+        int discogsReleaseId,
+        CancellationToken cancellationToken)
+    {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(discogsReleaseId);
 
         if (!_options.IsConfigured)
@@ -83,7 +110,7 @@ internal sealed class DiscogsCatalogue(
             logger.LogWarning("No Discogs token is configured, so release {DiscogsReleaseId} cannot be fetched.",
                 discogsReleaseId);
 
-            return null;
+            return (null, true);
         }
 
         HttpResponseMessage response;
@@ -94,17 +121,18 @@ internal sealed class DiscogsCatalogue(
         catch (HttpRequestException ex)
         {
             logger.LogError(ex, "Fetching Discogs release {DiscogsReleaseId} failed.", discogsReleaseId);
-            return null;
+            return (null, true);
         }
 
         using (response)
         {
             if (response.StatusCode is HttpStatusCode.NotFound)
             {
-                // The candidate came from Discogs moments ago, so this means the release
-                // was deleted or merged between the search and the confirmation.
-                logger.LogWarning("Discogs no longer has release {DiscogsReleaseId}.", discogsReleaseId);
-                return null;
+                // From a confirmation, the candidate came from Discogs moments ago, so the
+                // release was deleted or merged since. From a release I named, I named one
+                // that is not there.
+                logger.LogWarning("Discogs has no release {DiscogsReleaseId}.", discogsReleaseId);
+                return (null, false);
             }
 
             if (!response.IsSuccessStatusCode)
@@ -114,7 +142,7 @@ internal sealed class DiscogsCatalogue(
                     discogsReleaseId,
                     (int)response.StatusCode);
 
-                return null;
+                return (null, true);
             }
 
             DiscogsReleaseDetail? detail;
@@ -125,10 +153,10 @@ internal sealed class DiscogsCatalogue(
             catch (JsonException ex)
             {
                 logger.LogError(ex, "Discogs release {DiscogsReleaseId} could not be read.", discogsReleaseId);
-                return null;
+                return (null, true);
             }
 
-            return detail is null or { Id: <= 0 } ? null : DiscogsReleaseMapper.ToRelease(detail);
+            return detail is null or { Id: <= 0 } ? (null, true) : (detail, false);
         }
     }
 

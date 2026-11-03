@@ -1,0 +1,120 @@
+@* Searching Discogs again for a Scan, on details I correct or fill in, or on a Discogs release
+   I name. Shared by a Scan that stands alone and one in a Stack, so the two ask the same
+   questions. It only gathers the search; whoever shows it makes it. *@
+@using SevenBySeven.Modules.Identification.Contracts
+@inject IValidator<SearchAgainRequest> Validator
+
+<form class="search-again" @onsubmit="Submit" @onsubmit:preventDefault>
+    <p class="search-again-meta">
+        Correct what was read, or fill in what's missing, and Discogs is searched again. A
+        barcode is tried first, then the catalogue number with its label, then artist and title.
+    </p>
+
+    <div class="search-again-fields">
+        <div>
+            <label class="form-label" for="@Id("artist")">Artist</label>
+            <input id="@Id("artist")" class="form-control" @bind="_form.ArtistName" />
+        </div>
+        <div>
+            <label class="form-label" for="@Id("title")">Title</label>
+            <input id="@Id("title")" class="form-control" @bind="_form.Title" />
+        </div>
+        <div>
+            <label class="form-label" for="@Id("label")">Label</label>
+            <input id="@Id("label")" class="form-control" @bind="_form.LabelName" />
+        </div>
+        <div>
+            <label class="form-label" for="@Id("catno")">Catalogue number</label>
+            <input id="@Id("catno")" class="form-control" @bind="_form.CatalogueNumber" />
+        </div>
+        <div>
+            <label class="form-label" for="@Id("barcode")">Barcode</label>
+            <input id="@Id("barcode")" class="form-control" inputmode="numeric" @bind="_form.Barcode" />
+        </div>
+        <div>
+            <label class="form-label" for="@Id("year")">Year</label>
+            <input id="@Id("year")" class="form-control" type="number" min="1850" max="2200" @bind="_form.Year" />
+        </div>
+    </div>
+
+    <div class="search-again-link">
+        <label class="form-label" for="@Id("link")">Or a Discogs release you've found</label>
+        <input id="@Id("link")" class="form-control" placeholder="https://www.discogs.com/release/…"
+               @bind="_form.DiscogsLink" />
+    </div>
+
+    @if (_problem is not null)
+    {
+        <p class="search-again-problem" role="alert">@_problem</p>
+    }
+
+    <div class="search-again-actions">
+        <button class="btn btn-primary" type="submit" disabled="@Searching">
+            @(Searching ? "Searching…" : "Search Discogs")
+        </button>
+        @if (OnCancel.HasDelegate)
+        {
+            <button class="btn btn-secondary" type="button" disabled="@Searching" @onclick="OnCancel">Cancel</button>
+        }
+    </div>
+</form>
+
+@code {
+    /// <summary>What the last search was made on, to start from.</summary>
+    [Parameter, EditorRequired]
+    public SleeveDetails Details { get; set; } = new();
+
+    [Parameter, EditorRequired]
+    public EventCallback<SearchAgainRequest> OnSearch { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    [Parameter]
+    public bool Searching { get; set; }
+
+    /// <summary>Keeps the field ids apart when a Stack shows more than one of these.</summary>
+    [Parameter]
+    public string IdPrefix { get; set; } = "search";
+
+    private SearchForm _form = new();
+    private SleeveDetails? _shown;
+    private string? _problem;
+
+    protected override void OnParametersSet()
+    {
+        // Only start over when the details really changed: a new search's answer, not a
+        // re-render while I am typing.
+        if (_shown != Details)
+        {
+            _shown = Details;
+            _form = SearchForm.For(Details);
+            _problem = null;
+        }
+    }
+
+    private async Task Submit()
+    {
+        if (Searching)
+        {
+            return;
+        }
+
+        if (_form.ToRequest(out _problem) is not { } request)
+        {
+            return;
+        }
+
+        var validation = Validator.Validate(request);
+
+        if (!validation.IsValid)
+        {
+            _problem = validation.Errors[0].ErrorMessage;
+            return;
+        }
+
+        await OnSearch.InvokeAsync(request);
+    }
+
+    private string Id(string field) => $"{IdPrefix}-{field}";
+}

@@ -6,4 +6,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- The rules a request has to meet sit with the request, for any client to check. -->
+    <PackageReference Include="FluentValidation" />
+  </ItemGroup>
+
 </Project>

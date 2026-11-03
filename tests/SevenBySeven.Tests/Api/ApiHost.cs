@@ -103,6 +103,21 @@ internal sealed class ApiHost : WebApplicationFactory<Program>
 
             return Throws is { } thrown ? Task.FromException<IdentificationResult>(thrown) : Task.FromResult(Answer);
         }
+
+        /// <summary>What searching again answers, kept apart from what a photograph does.</summary>
+        public IdentificationResult SearchAgainAnswer { get; set; } = IdentificationResult.Nothing();
+
+        public List<(SearchAgainRequest Request, Format Format)> SearchesAgain { get; } = [];
+
+        public Task<IdentificationResult> SearchAgainAsync(
+            SearchAgainRequest request,
+            Format format = Format.Vinyl,
+            CancellationToken cancellationToken = default)
+        {
+            SearchesAgain.Add((request, format));
+
+            return Task.FromResult(SearchAgainAnswer);
+        }
     }
 }
 

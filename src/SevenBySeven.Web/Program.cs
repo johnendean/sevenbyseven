@@ -1,6 +1,7 @@
 using FluentValidation;
 using SevenBySeven.Modules.Collection.Contracts;
 using SevenBySeven.Modules.Gigs.Contracts;
+using SevenBySeven.Modules.Identification.Contracts;
 using SevenBySeven.Web.Api;
 using SevenBySeven.Web.Components;
 using SevenBySeven.Web.Scanning;
@@ -16,6 +17,7 @@ builder.Services.AddApiClients();
 // The forms check what they would send against the rules the API enforces.
 builder.Services.AddSingleton<IValidator<CopyDetails>, CopyDetailsValidator>();
 builder.Services.AddSingleton<IValidator<GigDetails>, GigDetailsValidator>();
+builder.Services.AddSingleton<IValidator<SearchAgainRequest>, SearchAgainRequestValidator>();
 
 // A Scan that stands alone lives in the circuit; the Stack lives in the API, and each
 // circuit follows it there (docs/adr/0010). The detector's thresholds are the browser's.

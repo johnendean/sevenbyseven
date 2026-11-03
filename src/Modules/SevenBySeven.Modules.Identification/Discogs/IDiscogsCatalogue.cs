@@ -13,4 +13,10 @@ public interface IDiscogsCatalogue
     /// degrades instead of stopping.
     /// </summary>
     Task<DiscogsSearch> SearchAsync(DiscogsQuery query, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// One release by its Discogs id, as the only candidate. Matched nothing when Discogs has
+    /// no such release, and a failure, as with a search, when it could not be asked.
+    /// </summary>
+    Task<DiscogsSearch> LookUpAsync(int discogsReleaseId, CancellationToken cancellationToken = default);
 }

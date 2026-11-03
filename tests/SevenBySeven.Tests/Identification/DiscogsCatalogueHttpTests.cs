@@ -218,6 +218,61 @@ public class DiscogsCatalogueHttpTests
         Assert.Null(await Catalogue(StubHttpMessageHandler.ReturningJson(body)).FetchAsync(249504));
     }
 
+    [Fact]
+    public async Task A_release_looked_up_by_number_is_offered_as_it_would_be_stored()
+    {
+        var handler = StubHttpMessageHandler.ReturningJson("""
+            {
+              "id": 249504,
+              "master_id": 12345,
+              "title": "Kind Of Blue",
+              "released": "1959-08-17",
+              "country": "US",
+              "artists_sort": "Miles Davis",
+              "labels": [{"name": "Columbia", "catno": "CS 8163"}],
+              "formats": [{"name": "Vinyl", "descriptions": ["LP", "Album"]}]
+            }
+            """);
+
+        var search = await Catalogue(handler).LookUpAsync(249504);
+
+        Assert.False(search.Failed);
+        var candidate = Assert.Single(search.Candidates);
+        Assert.Equal(249504, candidate.DiscogsReleaseId);
+        Assert.Equal("Miles Davis", candidate.ArtistName);
+        Assert.Equal("Kind Of Blue", candidate.Title);
+        Assert.Equal("Columbia", candidate.LabelName);
+        Assert.Equal("CS 8163", candidate.CatalogueNumber);
+        Assert.Equal(1959, candidate.Year);
+        Assert.Equal(12345, candidate.DiscogsMasterId);
+        Assert.Equal("releases/249504", handler.LastRequest.RequestUri!.AbsolutePath.TrimStart('/'));
+    }
+
+    [Fact]
+    public async Task A_release_number_Discogs_does_not_have_matches_nothing()
+    {
+        var search = await Catalogue(StubHttpMessageHandler.Returning(HttpStatusCode.NotFound)).LookUpAsync(249504);
+
+        Assert.True(search.MatchedNothing);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    public async Task A_lookup_Discogs_refuses_is_a_failure_not_an_answer(HttpStatusCode status)
+    {
+        Assert.True((await Catalogue(StubHttpMessageHandler.Returning(status)).LookUpAsync(249504)).Failed);
+    }
+
+    [Fact]
+    public async Task A_lookup_without_a_token_is_a_failure_and_asks_nothing()
+    {
+        var handler = StubHttpMessageHandler.ReturningJson("""{"id": 249504}""");
+
+        Assert.True((await Catalogue(handler, token: null).LookUpAsync(249504)).Failed);
+        Assert.Empty(handler.Requests);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]

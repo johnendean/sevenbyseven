@@ -206,8 +206,12 @@ else
                                     <span class="stack-failed">
                                         Discogs couldn't be reached, so this one may well be on
                                         Discogs. Check the connection, or that a Discogs token is
-                                        set, and scan it again.
+                                        set, and search again.
                                     </span>
+                                }
+                                else if (_searchedByHand.Contains(captured.Id))
+                                {
+                                    <span>Discogs had nothing matching what you entered.</span>
                                 }
                                 else if (captured.Result!.Details.IsEmpty)
                                 {
@@ -231,6 +235,26 @@ else
                         case StackedScanStatus.Abandoned:
                             <p class="stack-meta">Given up on.</p>
                             break;
+                    }
+
+                    @if (captured.IsPending && captured.IsIdentified)
+                    {
+                        @if (_searchingFor == captured.Id)
+                        {
+                            <SearchAgainForm Details="@(captured.Result?.Details ?? new SleeveDetails())"
+                                             Searching="_searching"
+                                             IdPrefix="@($"search-{captured.Position}")"
+                                             OnSearch="request => SearchAgain(captured, request)"
+                                             OnCancel="() => _searchingFor = null" />
+                        }
+                        else
+                        {
+                            <button class="btn btn-outline-secondary btn-sm"
+                                    disabled="@(_confirming == captured.Position)"
+                                    @onclick="() => _searchingFor = captured.Id">
+                                @(captured.Status is StackedScanStatus.Matched ? "None of these" : "Search again")
+                            </button>
+                        }
                     }
                 </div>
 
@@ -297,6 +321,11 @@ else
     private bool _capturing;
 
     private int _confirming = -1;
+    // The one record whose search-again form is open, and whether its search is under way.
+    private Guid? _searchingFor;
+    private bool _searching;
+    // Records whose answer came from what I typed, not what was read off the photograph.
+    private readonly HashSet<Guid> _searchedByHand = [];
     private string? _error;
 
     protected override void OnInitialized()
@@ -567,6 +596,45 @@ else
         }
     }
 
+    /// <summary>
+    /// Searches again for one record, within the Stack's Format. What it finds becomes that
+    /// record's answer on every device watching.
+    /// </summary>
+    private async Task SearchAgain(StackedScanLine captured, SearchAgainRequest request)
+    {
+        if (_searching)
+        {
+            return;
+        }
+
+        _searching = true;
+        _error = null;
+
+        try
+        {
+            if (await Stacks.SearchAgainAsync(captured.Id, request) is null)
+            {
+                _error = $"Record {captured.Position} was dealt with on another device, so it wasn't searched again.";
+            }
+            else
+            {
+                _searchedByHand.Add(captured.Id);
+            }
+
+            _searchingFor = null;
+            await Watch.RefreshAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Searching again for record {Position} failed.", captured.Position);
+            _error = "The search failed. The API may be unreachable.";
+        }
+        finally
+        {
+            _searching = false;
+        }
+    }
+
     private Task Abandon(StackedScanLine captured) => Change(() => Stacks.AbandonAsync(captured.Id));
 
     private Task SetPurchasedFrom(ChangeEventArgs args) =>
@@ -722,6 +790,7 @@ else
         IdentificationRoute.Barcode => "the barcode",
         IdentificationRoute.CatalogueNumber => "the catalogue number",
         IdentificationRoute.ArtistAndTitle => "artist and title",
+        IdentificationRoute.DiscogsRelease => "the Discogs release you named",
         _ => "nothing in particular",
     };
 

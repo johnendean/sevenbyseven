@@ -295,6 +295,116 @@ public class SleeveIdentifierTests
         Assert.Single(catalogue.Queries);
     }
 
+    [Fact]
+    public async Task Searching_again_takes_the_photograph_s_route_without_reading_it()
+    {
+        var sleeves = new FakeSleeveReader(new SleeveDetails { Title = "should not be reached" });
+        var catalogue = new FakeCatalogue(q => q.ArtistName is null ? [] : [Candidate(20)]);
+        var identifier = Build(new FakeBarcodeScanner("should not be reached"), sleeves, catalogue);
+        var typed = new SleeveDetails { CatalogueNumber = "WRONG 1", ArtistName = "Pink Floyd", Title = "Meddle" };
+
+        var result = await identifier.SearchAgainAsync(new SearchAgainRequest(typed));
+
+        Assert.Equal(IdentificationRoute.ArtistAndTitle, result.Route);
+        Assert.Same(typed, result.Details);
+        Assert.Equal(0, sleeves.Calls);
+        Assert.Equal(["WRONG 1", null], catalogue.Queries.Select(q => q.CatalogueNumber));
+    }
+
+    [Fact]
+    public async Task A_typed_barcode_is_tried_first_and_never_narrowed()
+    {
+        var catalogue = new FakeCatalogue(_ => [Candidate(21)]);
+        var identifier = Build(new FakeBarcodeScanner(null), new FakeSleeveReader(new SleeveDetails()), catalogue);
+
+        var result = await identifier.SearchAgainAsync(
+            new SearchAgainRequest(new SleeveDetails { Barcode = "5099749494220", CatalogueNumber = "SHVL 804" }),
+            Format.LP);
+
+        Assert.Equal(IdentificationRoute.Barcode, result.Route);
+        Assert.Equal(Format.Vinyl, catalogue.Queries.Single().Format);
+    }
+
+    [Fact]
+    public async Task Searching_again_widens_past_the_format_as_a_photograph_does()
+    {
+        var catalogue = new FakeCatalogue(q => q.Format is Format.Vinyl ? [Candidate(22)] : []);
+        var identifier = Build(new FakeBarcodeScanner(null), new FakeSleeveReader(new SleeveDetails()), catalogue);
+
+        var result = await identifier.SearchAgainAsync(
+            new SearchAgainRequest(new SleeveDetails { CatalogueNumber = "R 5084" }),
+            Format.SevenInch);
+
+        Assert.True(result.IsOutsideFormat);
+        Assert.Equal([Format.SevenInch, Format.Vinyl], catalogue.Queries.Select(q => q.Format));
+    }
+
+    [Fact]
+    public async Task Searching_again_on_nothing_asks_nothing()
+    {
+        var catalogue = new FakeCatalogue(_ => [Candidate(23)]);
+        var identifier = Build(new FakeBarcodeScanner(null), new FakeSleeveReader(new SleeveDetails()), catalogue);
+
+        var result = await identifier.SearchAgainAsync(new SearchAgainRequest(new SleeveDetails { LabelName = "Blue Note" }));
+
+        Assert.False(result.HasCandidates);
+        Assert.False(result.SearchFailed);
+        Assert.Empty(catalogue.Queries);
+    }
+
+    [Fact]
+    public async Task Searching_again_says_when_discogs_was_not_really_asked()
+    {
+        var catalogue = new FakeCatalogue(_ => DiscogsSearch.Failure);
+        var identifier = Build(new FakeBarcodeScanner(null), new FakeSleeveReader(new SleeveDetails()), catalogue);
+
+        var result = await identifier.SearchAgainAsync(new SearchAgainRequest(new SleeveDetails { Title = "Meddle" }));
+
+        Assert.True(result.SearchFailed);
+    }
+
+    [Fact]
+    public async Task A_named_release_is_the_only_candidate_and_nothing_is_searched()
+    {
+        var catalogue = new FakeCatalogue(_ => [Candidate(24)]) { LookUp = id => DiscogsSearch.Found([Candidate(id)]) };
+        var identifier = Build(new FakeBarcodeScanner(null), new FakeSleeveReader(new SleeveDetails()), catalogue);
+        var typed = new SleeveDetails { Title = "Meddle" };
+
+        var result = await identifier.SearchAgainAsync(new SearchAgainRequest(typed, 249504), Format.SevenInch);
+
+        Assert.Equal(IdentificationRoute.DiscogsRelease, result.Route);
+        Assert.Equal(249504, Assert.Single(result.Candidates).DiscogsReleaseId);
+        Assert.False(result.IsOutsideFormat);
+        Assert.Same(typed, result.Details);
+        Assert.Empty(catalogue.Queries);
+    }
+
+    [Fact]
+    public async Task A_named_release_discogs_does_not_have_is_no_match_with_the_details_kept()
+    {
+        var catalogue = new FakeCatalogue(_ => [Candidate(25)]);
+        var identifier = Build(new FakeBarcodeScanner(null), new FakeSleeveReader(new SleeveDetails()), catalogue);
+
+        var result = await identifier.SearchAgainAsync(new SearchAgainRequest(new SleeveDetails { Title = "Meddle" }, 999));
+
+        Assert.Equal(IdentificationRoute.None, result.Route);
+        Assert.False(result.HasCandidates);
+        Assert.False(result.SearchFailed);
+        Assert.Equal("Meddle", result.Details.Title);
+        Assert.Equal([999], catalogue.LookedUp);
+    }
+
+    [Fact]
+    public async Task A_named_release_that_could_not_be_fetched_is_a_failed_search()
+    {
+        var catalogue = new FakeCatalogue(_ => []) { LookUp = _ => DiscogsSearch.Failure };
+        var identifier = Build(new FakeBarcodeScanner(null), new FakeSleeveReader(new SleeveDetails()), catalogue);
+
+        var result = await identifier.SearchAgainAsync(new SearchAgainRequest(new SleeveDetails(), 249504));
+
+        Assert.True(result.SearchFailed);
+    }
+
     private static SleeveIdentifier Build(
         IBarcodeScanner barcodes,
         ISleeveReader sleeves,
@@ -336,6 +446,17 @@ public class SleeveIdentifierTests
         }
 
         public List<DiscogsQuery> Queries { get; } = [];
+
+        public List<int> LookedUp { get; } = [];
+
+        /// <summary>What a lookup by release number answers. Discogs has nothing, unless told otherwise.</summary>
+        public Func<int, DiscogsSearch> LookUp { get; init; } = _ => DiscogsSearch.Found([]);
+
+        public Task<DiscogsSearch> LookUpAsync(int discogsReleaseId, CancellationToken cancellationToken = default)
+        {
+            LookedUp.Add(discogsReleaseId);
+            return Task.FromResult(LookUp(discogsReleaseId));
+        }
 
         public Task<DiscogsSearch> SearchAsync(
             DiscogsQuery query, CancellationToken cancellationToken = default)

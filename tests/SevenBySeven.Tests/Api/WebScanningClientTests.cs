@@ -28,6 +28,40 @@ public class WebScanningClientTests
     }
 
     [Fact]
+    public async Task A_search_again_comes_back_identified()
+    {
+        await using var host = await ApiHost.StartAsync();
+        host.Identifier.SearchAgainAnswer = StackApiTests.Matching(StackApiTests.KindOfBlue);
+        var identification = new IdentificationClient(host.CreateClient());
+
+        var result = await identification.SearchAgainAsync(
+            new SearchAgainRequest(new SleeveDetails { CatalogueNumber = "CS 8163" }), Format.LP);
+
+        Assert.Equal(249504, Assert.Single(result.Candidates).DiscogsReleaseId);
+        Assert.Equal(Format.LP, Assert.Single(host.Identifier.SearchesAgain).Format);
+    }
+
+    [Fact]
+    public async Task A_record_in_a_stack_is_searched_again_until_it_is_dealt_with()
+    {
+        await using var host = await ApiHost.StartAsync();
+        host.Identifier.SearchAgainAnswer = StackApiTests.Matching(StackApiTests.KindOfBlue);
+        var stacks = new StackClient(host.CreateClient());
+        await stacks.BeginAsync(Format.SevenInch);
+        var scan = (await stacks.CaptureAsync(StackApiTests.Photograph, 1600, 1600))!;
+        await SettledAsync(stacks);
+        var request = new SearchAgainRequest(new SleeveDetails { Title = "Kind Of Blue" });
+
+        var line = await stacks.SearchAgainAsync(scan.Id, request);
+
+        Assert.Equal(StackedScanStatus.Matched, line?.Status);
+
+        await stacks.AbandonAsync(scan.Id);
+        Assert.Null(await stacks.SearchAgainAsync(scan.Id, request));
+        Assert.Null(await stacks.SearchAgainAsync(Guid.NewGuid(), request));
+    }
+
+    [Fact]
     public async Task A_stack_is_begun_filled_confirmed_and_let_go()
     {
         await using var host = await ApiHost.StartAsync(("Scanning:MaxStackSize", "2"));

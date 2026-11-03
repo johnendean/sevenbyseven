@@ -58,9 +58,18 @@
             }
         </ul>
 
-        <div class="scan-actions">
-            <button class="btn btn-secondary" @onclick="Retake">None of these</button>
-        </div>
+        @if (_offeringSearch)
+        {
+            <SearchAgainForm Details="_result.Details" Searching="_searching" OnSearch="SearchAgain"
+                             OnCancel="() => _offeringSearch = false" />
+        }
+        else
+        {
+            <div class="scan-actions">
+                <button class="btn btn-secondary" @onclick="() => _offeringSearch = true">None of these</button>
+                <button class="btn btn-secondary" @onclick="Retake">Retake</button>
+            </div>
+        }
     }
     else
     {
@@ -73,19 +82,25 @@
                     connection, or that a Discogs token is set, and try again.
                 </span>
             }
+            else if (_searchedByHand)
+            {
+                <strong>No match.</strong>
+                <span>Discogs had nothing matching what you entered.</span>
+            }
             else if (_result.Details.IsEmpty)
             {
                 <strong>No match.</strong>
-                <span>Nothing legible was read. Try the centre label, or get closer to the catalogue number.</span>
+                <span>Nothing legible was read. Fill in what you can see below, or retake it closer to the catalogue number.</span>
             }
             else
             {
                 <strong>No match.</strong>
-                <span>Read @DescribeDetails(_result.Details), but Discogs had nothing matching.</span>
+                <span>Read @DescribeDetails(_result.Details), but Discogs had nothing matching. Correct it below if it was misread.</span>
             }
         </div>
+        <SearchAgainForm Details="_result.Details" Searching="_searching" OnSearch="SearchAgain" />
         <div class="scan-actions">
-            <button class="btn btn-secondary" @onclick="Retake">Try again</button>
+            <button class="btn btn-secondary" @onclick="Retake">Retake</button>
         </div>
     }
 }
@@ -168,6 +183,11 @@ else
     private CameraProbe? _probe;
     private IdentificationResult? _result;
     private bool _identifying;
+    private bool _searching;
+    // "None of these" opens the search; a no-match shows it from the start.
+    private bool _offeringSearch;
+    // The answer on show came from what I typed, not what was read off the photograph.
+    private bool _searchedByHand;
     private bool _cameraStarted;
     private string? _error;
 
@@ -322,6 +342,8 @@ else
         Session.Clear();
         _error = null;
         _result = null;
+        _offeringSearch = false;
+        _searchedByHand = false;
 
         if (_probe is { HasMediaDevices: true, IsSecureContext: true })
         {
@@ -363,6 +385,37 @@ else
     }
 
     /// <summary>
+    /// Searches Discogs again on what I corrected or filled in, or on the release I named. The
+    /// photograph stays, so retaking it is still there if this finds nothing either.
+    /// </summary>
+    private async Task SearchAgain(SearchAgainRequest request)
+    {
+        if (_searching)
+        {
+            return;
+        }
+
+        _searching = true;
+        _error = null;
+
+        try
+        {
+            _result = await Identifier.SearchAgainAsync(request);
+            _searchedByHand = true;
+            _offeringSearch = false;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Searching again failed.");
+            _error = "The search failed. The API may be unreachable.";
+        }
+        finally
+        {
+            _searching = false;
+        }
+    }
+
+    /// <summary>
     /// Confirmation: the Scan ends here, photograph and all, and the chosen pressing is
     /// handed to the Collection by id. Nothing about the Scan survives the navigation.
     /// </summary>
@@ -396,6 +449,7 @@ else
         IdentificationRoute.Barcode => "the barcode",
         IdentificationRoute.CatalogueNumber => "the catalogue number",
         IdentificationRoute.ArtistAndTitle => "artist and title",
+        IdentificationRoute.DiscogsRelease => "the Discogs release you named",
         _ => "nothing in particular",
     };
 
