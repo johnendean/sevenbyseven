@@ -50,6 +50,13 @@ public sealed class StackedScan
     public bool IsConfirming { get; private set; }
 
     /// <summary>
+    /// Identification has finished and the Scan is still waiting on me, so I can search again
+    /// on details I give it. Not while a Confirmation is under way: that would change the
+    /// candidates out from under it.
+    /// </summary>
+    public bool CanSearchAgain => IsIdentified && IsPending && !IsConfirming;
+
+    /// <summary>
     /// Claims this Scan for a Confirmation of one of its own Match Candidates. False when it
     /// is already over, already being confirmed, or the release is not one it was offered.
     /// </summary>
@@ -79,6 +86,23 @@ public sealed class StackedScan
 
         Result = result;
         Status = result.HasCandidates ? StackedScanStatus.Matched : StackedScanStatus.NoMatch;
+    }
+
+    /// <summary>
+    /// A search on details I gave. It takes the place of whatever the photograph found, a
+    /// failure to read it included, since I have now said what the record is.
+    /// </summary>
+    public void SearchedAgain(IdentificationResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        if (!CanSearchAgain)
+        {
+            return;
+        }
+
+        Failure = null;
+        Identified(result);
     }
 
     /// <summary>

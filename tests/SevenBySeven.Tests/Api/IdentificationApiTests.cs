@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc;
 using SevenBySeven.Modules.Identification.Contracts;
 
@@ -54,6 +55,43 @@ public class IdentificationApiTests
         var result = await (await client.PostAsync("/identifications", Jpeg(Photograph))).ReadAsync<IdentificationResult>();
 
         Assert.Equal("The sleeve could not be read. Overloaded.", result.ReadFailure);
+    }
+
+    [Fact]
+    public async Task Searching_again_comes_back_as_match_candidates_within_the_format()
+    {
+        await using var host = await ApiHost.StartAsync();
+        host.Identifier.SearchAgainAnswer = new IdentificationResult(
+            [new MatchCandidate(249504, "Kind Of Blue", "Miles Davis", "Columbia", "CS 8163", "US", 1959, "Vinyl, LP", null, 5460)],
+            new SleeveDetails { CatalogueNumber = "CS 8163" },
+            IdentificationRoute.CatalogueNumber);
+        using var client = host.CreateClient();
+
+        var response = await client.PostAsJsonAsync(
+            "/identifications/searches?format=LP",
+            new SearchAgainRequest(new SleeveDetails { CatalogueNumber = "CS 8163" }),
+            ApiHost.Json);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(249504, Assert.Single((await response.ReadAsync<IdentificationResult>()).Candidates).DiscogsReleaseId);
+
+        var (request, format) = Assert.Single(host.Identifier.SearchesAgain);
+        Assert.Equal("CS 8163", request.Details.CatalogueNumber);
+        Assert.Equal(Format.LP, format);
+    }
+
+    [Fact]
+    public async Task A_release_number_that_could_not_exist_is_refused()
+    {
+        await using var host = await ApiHost.StartAsync();
+        using var client = host.CreateClient();
+
+        var response = await client.PostAsJsonAsync(
+            "/identifications/searches", new SearchAgainRequest(new SleeveDetails(), 0), ApiHost.Json);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("discogsReleaseId", (await response.ReadAsync<ValidationProblemDetails>()).Errors.Keys);
+        Assert.Empty(host.Identifier.SearchesAgain);
     }
 
     [Fact]

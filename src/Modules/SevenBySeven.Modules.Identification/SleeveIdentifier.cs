@@ -28,23 +28,14 @@ internal sealed class SleeveIdentifier(
             return IdentificationResult.Nothing();
         }
 
-        // Any search that could not be made. Only matters when nothing is found: then it
-        // decides between "Discogs had nothing" and "Discogs was not really asked".
-        var searchFailed = false;
-
-        async Task<DiscogsSearch> Search(DiscogsQuery query)
-        {
-            var search = await catalogue.SearchAsync(query, cancellationToken);
-            searchFailed |= search.Failed;
-            return search;
-        }
+        var searches = new Searches(catalogue, cancellationToken);
 
         // 1. A barcode is exact. Free to attempt, and decisive when it works.
         if (barcodes.TryRead(image) is { } barcode)
         {
             logger.LogInformation("Read barcode {Barcode} from the sleeve.", barcode);
 
-            var byBarcode = await Search(new DiscogsQuery { Barcode = barcode });
+            var byBarcode = await searches.RunAsync(new DiscogsQuery { Barcode = barcode });
             if (byBarcode.Candidates.Count > 0)
             {
                 var found = new SleeveDetails { Barcode = barcode };
@@ -65,31 +56,67 @@ internal sealed class SleeveIdentifier(
         {
             // The reader has already logged it. What reaches the caller is the reason, so
             // it can say what went wrong rather than blame the photograph.
-            return IdentificationResult.Nothing() with { SearchFailed = searchFailed, ReadFailure = ex.Message };
+            return IdentificationResult.Nothing() with { SearchFailed = searches.Failed, ReadFailure = ex.Message };
         }
 
         if (details.IsEmpty)
         {
             logger.LogInformation("Nothing legible was read from the sleeve.");
-            return IdentificationResult.Nothing(details) with { SearchFailed = searchFailed };
         }
 
-        // 2a. A barcode the scanner missed but the model could read.
+        return await SearchOnAsync(searches, details, format);
+    }
+
+    public async Task<IdentificationResult> SearchAgainAsync(
+        SearchAgainRequest request,
+        Format format = Format.Vinyl,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var searches = new Searches(catalogue, cancellationToken);
+
+        if (request.DiscogsReleaseId is not { } discogsReleaseId)
+        {
+            return await SearchOnAsync(searches, request.Details, format);
+        }
+
+        // Named outright, so there is nothing to narrow or fall back from: it is this one or
+        // nothing. The details ride along so they are still there if it is the wrong one.
+        var named = await catalogue.LookUpAsync(discogsReleaseId, cancellationToken);
+
+        return named.Candidates.Count > 0
+            ? new IdentificationResult(named.Candidates, request.Details, IdentificationRoute.DiscogsRelease)
+            : IdentificationResult.Nothing(request.Details) with { SearchFailed = named.Failed };
+    }
+
+    /// <summary>
+    /// Searches on what is known of a sleeve, strongest evidence first, whether it was read off
+    /// a photograph or typed in by me.
+    /// </summary>
+    private async Task<IdentificationResult> SearchOnAsync(Searches searches, SleeveDetails details, Format format)
+    {
+        if (details.IsEmpty)
+        {
+            return IdentificationResult.Nothing(details) with { SearchFailed = searches.Failed };
+        }
+
+        // a. A barcode the scanner missed but the model could read, or that I typed.
         if (!string.IsNullOrWhiteSpace(details.Barcode))
         {
-            var byReadBarcode = await Search(new DiscogsQuery { Barcode = details.Barcode });
+            var byBarcode = await searches.RunAsync(new DiscogsQuery { Barcode = details.Barcode });
 
-            if (byReadBarcode.Candidates.Count > 0)
+            if (byBarcode.Candidates.Count > 0)
             {
-                return new IdentificationResult(byReadBarcode.Candidates, details, IdentificationRoute.Barcode);
+                return new IdentificationResult(byBarcode.Candidates, details, IdentificationRoute.Barcode);
             }
         }
 
-        // 2b. Catalogue number plus label: the vinyl collector's identifying pair.
+        // b. Catalogue number plus label: the vinyl collector's identifying pair.
         if (!string.IsNullOrWhiteSpace(details.CatalogueNumber))
         {
             var byCatalogueNumber = await SearchWithinFormatAsync(
-                Search,
+                searches.RunAsync,
                 new DiscogsQuery { CatalogueNumber = details.CatalogueNumber, LabelName = details.LabelName },
                 format,
                 details,
@@ -101,11 +128,11 @@ internal sealed class SleeveIdentifier(
             }
         }
 
-        // 2c. Artist and title. Broad, and the case where confirmation matters most.
+        // c. Artist and title. Broad, and the case where confirmation matters most.
         if (!string.IsNullOrWhiteSpace(details.ArtistName) || !string.IsNullOrWhiteSpace(details.Title))
         {
             var byName = await SearchWithinFormatAsync(
-                Search,
+                searches.RunAsync,
                 new DiscogsQuery { ArtistName = details.ArtistName, Title = details.Title },
                 format,
                 details,
@@ -117,7 +144,7 @@ internal sealed class SleeveIdentifier(
             }
         }
 
-        return IdentificationResult.Nothing(details) with { SearchFailed = searchFailed };
+        return IdentificationResult.Nothing(details) with { SearchFailed = searches.Failed };
     }
 
     /// <summary>
@@ -156,5 +183,22 @@ internal sealed class SleeveIdentifier(
         return anyVinyl.Candidates.Count > 0
             ? new IdentificationResult(anyVinyl.Candidates, details, route) { IsOutsideFormat = true }
             : null;
+    }
+
+    /// <summary>
+    /// The searches made for one answer, and whether any of them could not be made. That only
+    /// matters when nothing is found: then it decides between "Discogs had nothing" and
+    /// "Discogs was not really asked".
+    /// </summary>
+    private sealed class Searches(IDiscogsCatalogue catalogue, CancellationToken cancellationToken)
+    {
+        public bool Failed { get; private set; }
+
+        public async Task<DiscogsSearch> RunAsync(DiscogsQuery query)
+        {
+            var search = await catalogue.SearchAsync(query, cancellationToken);
+            Failed |= search.Failed;
+            return search;
+        }
     }
 }

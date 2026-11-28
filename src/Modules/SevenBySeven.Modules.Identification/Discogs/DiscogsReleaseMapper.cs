@@ -1,4 +1,5 @@
 using SevenBySeven.Modules.Catalogue.Domain;
+using SevenBySeven.Modules.Identification.Contracts;
 
 namespace SevenBySeven.Modules.Identification.Discogs;
 
@@ -39,6 +40,27 @@ internal static class DiscogsReleaseMapper
         release.ReplaceTracks(TracksOf(detail.Tracklist));
 
         return release;
+    }
+
+    /// <summary>
+    /// One release offered as a Match Candidate, read the same way it would be stored, so
+    /// what is confirmed is what was shown.
+    /// </summary>
+    public static MatchCandidate ToCandidate(DiscogsReleaseDetail detail)
+    {
+        var release = ToRelease(detail);
+
+        return new MatchCandidate(
+            DiscogsReleaseId: release.DiscogsReleaseId,
+            Title: release.Title,
+            ArtistName: release.ArtistName,
+            LabelName: release.LabelName,
+            CatalogueNumber: release.CatalogueNumber,
+            Country: release.Country,
+            Year: release.Released?.Year,
+            FormatDescription: release.FormatDescription,
+            ThumbnailUrl: release.ThumbnailUrl,
+            DiscogsMasterId: release.DiscogsMasterId);
     }
 
     /// <summary>

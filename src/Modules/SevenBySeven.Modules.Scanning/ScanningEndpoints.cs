@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Routing;
 using SevenBySeven.Modules.Catalogue;
 using SevenBySeven.Modules.Collection;
 using SevenBySeven.Modules.Collection.Contracts;
+using SevenBySeven.Modules.Identification;
+using SevenBySeven.Modules.Identification.Contracts;
 using SevenBySeven.Modules.Scanning.Contracts;
 using SevenBySeven.Shared.Http;
 
@@ -45,6 +47,10 @@ internal static class ScanningEndpoints
 
         stack.MapGet("/scans/{scanId:guid}/photograph", Photograph)
             .WithSummary("The photograph of one Scan, for as long as the Stack holds it.");
+
+        stack.MapPost("/scans/{scanId:guid}/search", SearchAgainAsync)
+            .Validates<SearchAgainRequest>()
+            .WithSummary("Searches again for one Scan, on details I corrected or filled in or on a Discogs release I named, within the Stack's Format.");
 
         stack.MapPost("/scans/{scanId:guid}/confirmation", ConfirmAsync)
             .WithSummary("A Confirmation: adds a Copy of one of the Scan's Match Candidates, with the Stack's defaults.");
@@ -112,6 +118,32 @@ internal static class ScanningEndpoints
         holder.Photograph(scanId) is { } scan
             ? TypedResults.File(scan.Image.ToArray(), scan.ContentType)
             : TypedResults.NotFound();
+
+    private static async Task<Results<Ok<StackedScanLine>, NotFound, Conflict>> SearchAgainAsync(
+        Guid scanId,
+        SearchAgainRequest request,
+        StackHolder holder,
+        ISleeveIdentifier identifier,
+        CancellationToken cancellationToken)
+    {
+        var claim = holder.ClaimSearch(scanId);
+
+        if (claim.IsMissing)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (claim.Format is not { } format)
+        {
+            return TypedResults.Conflict();
+        }
+
+        var result = await identifier.SearchAgainAsync(request, format, cancellationToken);
+
+        return holder.SearchedAgain(scanId, result) is { } line
+            ? TypedResults.Ok(line)
+            : TypedResults.Conflict();
+    }
 
     private static async Task<Results<NoContent, NotFound, Conflict, BadRequest<ProblemDetails>, NotFound<ProblemDetails>>> ConfirmAsync(
         Guid scanId,

@@ -1,6 +1,7 @@
 using Anthropic;
 using Anthropic.Core;
 using Anthropic.Services;
+using FluentValidation;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -9,6 +10,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SevenBySeven.Modules.Catalogue;
 using SevenBySeven.Modules.Identification.Barcodes;
+using SevenBySeven.Modules.Identification.Contracts;
 using SevenBySeven.Modules.Identification.Discogs;
 using SevenBySeven.Modules.Identification.Vision;
 using SevenBySeven.Shared.Modularity;
@@ -85,6 +87,7 @@ public sealed class IdentificationModule : IModule
         services.AddSingleton<IBarcodeScanner, ZXingBarcodeScanner>();
         services.AddScoped<ISleeveReader, ClaudeSleeveReader>();
         services.AddScoped<ISleeveIdentifier, SleeveIdentifier>();
+        services.AddSingleton<IValidator<SearchAgainRequest>, SearchAgainRequestValidator>();
     }
 
     public void ConfigureModel(ModelBuilder modelBuilder)

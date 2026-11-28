@@ -103,6 +103,28 @@ public sealed class StackClient(HttpClient http)
         return true;
     }
 
+    /// <summary>
+    /// Searches again for one Scan, within the Stack's Format, and makes what it finds that
+    /// Scan's result on every device. Null when the Scan has gone, or was dealt with or is
+    /// being confirmed elsewhere.
+    /// </summary>
+    public async Task<StackedScanLine?> SearchAgainAsync(
+        Guid scanId,
+        SearchAgainRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        using var response = await http.PostAsJsonAsync($"stack/scans/{scanId}/search", request, ApiCalls.Json, cancellationToken);
+
+        if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Conflict)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+
+        return await response.Content.ReadFromJsonAsync<StackedScanLine>(ApiCalls.Json, cancellationToken);
+    }
+
     public Task<bool> AbandonAsync(Guid scanId, CancellationToken cancellationToken = default) =>
         http.DeleteAsync($"stack/scans/{scanId}", cancellationToken).MadeAsync();
 

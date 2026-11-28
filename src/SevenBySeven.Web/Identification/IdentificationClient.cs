@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using SevenBySeven.Modules.Identification.Contracts;
 using SevenBySeven.Web.Api;
 
@@ -24,4 +25,12 @@ public sealed class IdentificationClient(HttpClient http)
         return http.PostAsync($"identifications?format={format}", photograph, cancellationToken)
             .ReadAsync<IdentificationResult>(cancellationToken);
     }
+
+    /// <summary>Searches again on details I corrected or filled in, or on the one Discogs release I named.</summary>
+    public Task<IdentificationResult> SearchAgainAsync(
+        SearchAgainRequest request,
+        Format format = Format.Vinyl,
+        CancellationToken cancellationToken = default) =>
+        http.PostAsJsonAsync($"identifications/searches?format={format}", request, ApiCalls.Json, cancellationToken)
+            .ReadAsync<IdentificationResult>(cancellationToken);
 }

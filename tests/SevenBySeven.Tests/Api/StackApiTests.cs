@@ -162,6 +162,71 @@ public class StackApiTests
     }
 
     [Fact]
+    public async Task Searching_again_replaces_what_the_photograph_found()
+    {
+        await using var host = await ApiHost.StartAsync();
+        host.Identifier.SearchAgainAnswer = Matching(KindOfBlue);
+        using var client = host.CreateClient();
+        await BeginAsync(client, Format.LP);
+        var scan = (await (await CaptureAsync(client, Photograph)).ReadAsync<StackedScanLine>()).Id;
+        Assert.Equal(StackedScanStatus.NoMatch, Assert.Single((await SettledAsync(client)).Scans).Status);
+
+        var response = await SearchAgainAsync(client, scan, new SleeveDetails { CatalogueNumber = "CS 8163" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(StackedScanStatus.Matched, (await response.ReadAsync<StackedScanLine>()).Status);
+
+        var line = Assert.Single((await CurrentAsync(client)).Scans);
+        Assert.Equal(249504, Assert.Single(line.Result!.Candidates).DiscogsReleaseId);
+        Assert.Equal(Format.LP, Assert.Single(host.Identifier.SearchesAgain).Format);
+
+        // And the new candidate is one a Confirmation can choose.
+        Assert.Equal(HttpStatusCode.NoContent, (await ConfirmAsync(client, scan, KindOfBlue.DiscogsReleaseId)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Searching_again_clears_a_sleeve_that_could_not_be_read()
+    {
+        await using var host = await ApiHost.StartAsync();
+        host.Identifier.Answer = IdentificationResult.Nothing() with { ReadFailure = "Overloaded." };
+        host.Identifier.SearchAgainAnswer = Matching(KindOfBlue);
+        using var client = host.CreateClient();
+        var scan = await MatchedAsync(client);
+
+        await SearchAgainAsync(client, scan, new SleeveDetails { Title = "Kind Of Blue" });
+
+        var line = Assert.Single((await CurrentAsync(client)).Scans);
+        Assert.Equal(StackedScanStatus.Matched, line.Status);
+        Assert.Null(line.Failure);
+    }
+
+    [Fact]
+    public async Task A_record_already_dealt_with_is_not_searched_again()
+    {
+        await using var host = await ApiHost.StartAsync();
+        using var client = host.CreateClient();
+        var scan = await MatchedAsync(client);
+        await client.DeleteAsync($"/stack/scans/{scan}");
+
+        var response = await SearchAgainAsync(client, scan, new SleeveDetails { Title = "Kind Of Blue" });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Empty(host.Identifier.SearchesAgain);
+    }
+
+    [Fact]
+    public async Task A_record_the_stack_does_not_hold_is_not_found_to_search()
+    {
+        await using var host = await ApiHost.StartAsync();
+        using var client = host.CreateClient();
+        await BeginAsync(client);
+
+        var response = await SearchAgainAsync(client, Guid.NewGuid(), new SleeveDetails { Title = "Kind Of Blue" });
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task A_full_stack_refuses_another_record()
     {
         await using var host = await ApiHost.StartAsync(("Scanning:MaxStackSize", "1"));
@@ -306,6 +371,9 @@ public class StackApiTests
 
     private static Task<HttpResponseMessage> ConfirmAsync(HttpClient client, Guid scanId, int discogsReleaseId) =>
         client.PostAsJsonAsync($"/stack/scans/{scanId}/confirmation", new ConfirmScanRequest(discogsReleaseId), ApiHost.Json);
+
+    private static Task<HttpResponseMessage> SearchAgainAsync(HttpClient client, Guid scanId, SleeveDetails details) =>
+        client.PostAsJsonAsync($"/stack/scans/{scanId}/search", new SearchAgainRequest(details), ApiHost.Json);
 
     private static async Task<StackSheet> CurrentAsync(HttpClient client) =>
         await (await client.GetAsync("/stack")).ReadAsync<StackSheet>();

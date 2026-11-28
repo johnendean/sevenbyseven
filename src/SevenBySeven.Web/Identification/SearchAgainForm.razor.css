@@ -1,0 +1,32 @@
+.search-again {
+    max-width: 32rem;
+    margin: 1rem 0;
+}
+
+.search-again-meta {
+    color: #6c757d;
+    font-size: 0.875rem;
+}
+
+.search-again-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+    gap: 0.5rem 0.75rem;
+}
+
+.search-again-link {
+    margin-top: 0.75rem;
+}
+
+.search-again-problem {
+    color: #b02a37;
+    font-size: 0.875rem;
+    margin: 0.5rem 0 0;
+}
+
+.search-again-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+}

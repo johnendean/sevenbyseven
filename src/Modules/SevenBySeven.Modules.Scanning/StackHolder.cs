@@ -175,6 +175,45 @@ public sealed class StackHolder(IOptions<ScanningOptions> options, TimeProvider 
         }
     }
 
+    /// <summary>
+    /// Whether a Scan can be searched again, and if so in which Format. The search itself runs
+    /// outside the lock, so what it finds is offered back through <see cref="SearchedAgain"/>.
+    /// </summary>
+    public SearchAgainClaim ClaimSearch(Guid scanId)
+    {
+        lock (_gate)
+        {
+            if (Find(scanId) is not { } scan)
+            {
+                return SearchAgainClaim.NoScan();
+            }
+
+            return scan.CanSearchAgain ? SearchAgainClaim.Claimed(_current!.Format) : SearchAgainClaim.NotNow();
+        }
+    }
+
+    /// <summary>
+    /// What searching a Scan again found, now its result for every device. Null when it was
+    /// confirmed, given up on or let go while the search ran, and the answer is not wanted.
+    /// </summary>
+    public StackedScanLine? SearchedAgain(Guid scanId, IdentificationResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        lock (_gate)
+        {
+            if (Find(scanId) is not { CanSearchAgain: true } scan)
+            {
+                return null;
+            }
+
+            scan.SearchedAgain(result);
+            Changed();
+
+            return scan.ToLine();
+        }
+    }
+
     /// <summary>The Copy exists: the claimed Scan is finished.</summary>
     public void Confirmed(Guid scanId) => Settle(scanId, scan => scan.Confirm());
 
@@ -356,4 +395,26 @@ public sealed record ConfirmationClaim
     public static ConfirmationClaim AlreadyOver() => new() { IsOver = true };
 
     public static ConfirmationClaim NotACandidate() => new() { IsNotACandidate = true };
+}
+
+/// <summary>Whether a Scan can be searched again, and if so, within which Format.</summary>
+public sealed record SearchAgainClaim
+{
+    private SearchAgainClaim()
+    {
+    }
+
+    /// <summary>The Stack's Format, which the search keeps to, when the claim was made.</summary>
+    public Format? Format { get; private init; }
+
+    public bool IsMissing { get; private init; }
+
+    /// <summary>Still being identified, already over, or being confirmed.</summary>
+    public bool IsNotNow { get; private init; }
+
+    public static SearchAgainClaim Claimed(Format format) => new() { Format = format };
+
+    public static SearchAgainClaim NoScan() => new() { IsMissing = true };
+
+    public static SearchAgainClaim NotNow() => new() { IsNotNow = true };
 }
